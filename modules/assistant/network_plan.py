@@ -117,4 +117,4 @@ def regional_repeater_count(question):
         hours = parameters('count_repeaters', re.sub(r" derniers? | dernieres? ", " ", q))['hours']
     except ValueError as exc:
         return {'error': str(exc)}
-    return {'area': code, 'hours': hours}
+    return {'area': code, 'hours': hours or 24}

@@ -10,11 +10,12 @@ from modules.repeater_geography import create_department_cache, regional_reply, 
 class RegionalCountTest(unittest.TestCase):
     def test_questions(self):
         for suffix, code, hours in [
-            ('dans le Finistère ?', '29', 0), ('dans les Côtes-d’Armor', '22', 0),
-            ('en Ille-et-Vilaine', '35', 0), ('actifs dans le Morbihan', '56', 24),
-            ('dans le 29 sur 7 jours', '29', 168), ('en France', 'FR', 0),
-            ('en Bretagne ces 24 dernières heures', 'BZH', 24), ('fr-44', '44', 0),
-            ('dans le département du Finistère', '29', 0),
+            ('dans le Finistère ?', '29', 24), ('dans les Côtes-d’Armor', '22', 24),
+            ('en Ille-et-Vilaine', '35', 24), ('actifs dans le Morbihan', '56', 24),
+            ('dans le 29 sur 7 jours', '29', 168), ('en France', 'FR', 24),
+            ('en Bretagne ces 24 dernières heures', 'BZH', 24), ('fr-44', '44', 24),
+            ('dans le département du Finistère', '29', 24),
+            ('dans le 29', '29', 24), ('en Bretagne', 'BZH', 24),
         ]:
             with self.subTest(suffix=suffix):
                 self.assertEqual(regional_repeater_count('Baliz combien de répéteur ' + suffix),
@@ -37,9 +38,12 @@ class RegionalCountTest(unittest.TestCase):
                                         ('pqr', '44', 'FR', 2)]:
             db.execute("INSERT INTO complete_contact_tracking VALUES(NULL, ?, 'repeater', ?, 0, ?, ?)",
                        (key, dept, country, datetime.fromtimestamp(now - age * 3600)))
+        db.execute("INSERT INTO complete_contact_tracking VALUES(NULL, 'mobile', 'companion', '29', 0, 'France', ?)",
+                   (datetime.fromtimestamp(now - 60),))
         with patch('modules.repeater_geography.department_at', side_effect=lambda lat, lon: lat):
             known = repeater_geography(db, now=now, hours=0)
             recent = repeater_geography(db, now=now)
+        self.assertEqual(recent.departments['29'], 1)
         self.assertEqual(known.total, 6)
         self.assertIn('0 répéteur', regional_reply(known, '22', 0))
         self.assertEqual(regional_reply(known, '29', 0), 'Finistère • 1 répéteur connu de Baliz.')
