@@ -85,3 +85,36 @@ def argument_schema(operation):
     specs['list_repeaters']=specs['onebyte']=specs['count_repeaters']
     props=specs.get(operation,{})
     return {'type':'object','properties':props,'required':list(props),'additionalProperties':False}
+
+
+_AREAS = {
+    'finistere': '29', 'cotes d armor': '22', 'ille et vilaine': '35',
+    'morbihan': '56', 'loire atlantique': '44', 'bretagne': 'BZH',
+    'bzh': 'BZH', 'france': 'FR', 'fr': 'FR',
+}
+
+
+def regional_repeater_count(question):
+    """Match a single explicit area. Never interpret a duration as a department."""
+    q = re.sub(r"[-‐‑’' ,]+", " ", normalize(question)).strip(" ?!.")
+    match = re.fullmatch(
+        r"(?:(?:baliz|ask|mesh) )*(?:(?:quel est|donne moi) )?"
+        r"(?:combien (?:y a t il )?de|(?:le )?nombre de) (?:repeteurs?|relais)"
+        r"(?: (?:actifs?|connus?|entendus?|observes?|y a t il))*"
+        r" (?:(?:dans|en|sur|du|des|de|d) )?(?:(?:le|les|la|l) )?"
+        r"(?:(?:departement|dept|dep) (?:du |des |de |d |de l )?)?"
+        r"(?P<area>fr [0-9]{2}|[0-9]{2}|" + "|".join(_AREAS) + r")"
+        r"(?: (?:actifs?|connus?|entendus?|observes?|y a t il))*"
+        r"(?: (?:sur |depuis |ces |les |au cours des )?(?:les )?"
+        r"[0-9]+ *(?:dernieres? |derniers? )?(?:h|heures?|j|jours?))?", q)
+    if not match:
+        return None
+    area = match['area'].removeprefix('fr ')
+    code = _AREAS.get(area, area)
+    if code not in _AREAS.values():
+        return {'error': 'Département non pris en charge.'}
+    try:
+        hours = parameters('count_repeaters', re.sub(r" derniers? | dernieres? ", " ", q))['hours']
+    except ValueError as exc:
+        return {'error': str(exc)}
+    return {'area': code, 'hours': hours}

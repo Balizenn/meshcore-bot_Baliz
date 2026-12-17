@@ -231,6 +231,13 @@ class SemanticRouter:
             if (shortcut := shortcut_plan(question, enabled_routes)) is not None:
                 return shortcut
         if not (bbs_context and bbs_context['awaiting'] == 'text'):
+            if 'mesh' in enabled_routes:
+                from .network_plan import regional_repeater_count
+
+                area = regional_repeater_count(question)
+                if area:
+                    op = 'unsupported' if 'error' in area else 'repeater_geography'
+                    return Decision(Route.MESH, question, 'regional_repeater_count', op, area)
             if 'mesh' in enabled_routes and requests_repeater_geography(question):
                 return Decision(Route.MESH, question, 'geographic_repeater_count', 'repeater_geography')
             if 'test' in enabled_routes:

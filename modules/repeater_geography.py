@@ -114,10 +114,10 @@ class RepeaterGeography:
         return self.departments.total() + self.countries.total() + self.france_without_department + self.unlocated
 
 
-def repeater_geography(conn: sqlite3.Connection, *, now: float | None = None) -> RepeaterGeography:
-    """Use the same local-clock convention as the advert writer, with a rolling 24 h cutoff."""
+def repeater_geography(conn: sqlite3.Connection, *, now: float | None = None, hours: int = 24) -> RepeaterGeography:
+    """Use the same local-clock convention as the advert writer, defaulting to 24 h. Zero selects all known identities."""
     end = time.time() if now is None else now
-    start = datetime.fromtimestamp(end - 86_400)
+    start = datetime.fromtimestamp(end - hours * 3600) if hours else None
     cursor = conn.cursor()
     refresh_departments(cursor)
     conn.commit()
@@ -128,14 +128,14 @@ def repeater_geography(conn: sqlite3.Connection, *, now: float | None = None) ->
                 row_number() OVER (PARTITION BY lower(public_key) ORDER BY datetime(last_heard) DESC, id DESC) AS rank
             FROM complete_contact_tracking
             WHERE lower(role) = 'repeater' AND public_key IS NOT NULL AND public_key != ''
-              AND datetime(last_heard) BETWEEN datetime(?) AND datetime(?)
+              AND (? IS NULL OR datetime(last_heard) BETWEEN datetime(?) AND datetime(?))
         )
         SELECT d.department_code, c.country, count(*)
         FROM latest c LEFT JOIN repeater_departments d
             ON d.contact_id = c.id AND c.latitude IS d.latitude AND c.longitude IS d.longitude
         WHERE c.rank = 1
         GROUP BY d.department_code, c.country
-    """, (start, datetime.fromtimestamp(end))):
+    """, (start, start, datetime.fromtimestamp(end))):
         if department:
             report.departments[department] += count
             continue
@@ -191,3 +191,17 @@ def geography_reply(report: RepeaterGeography, budget: int) -> str:
     # Custom radios can leave less room than the smallest complete breakdown.
     short = top + ('\nBretagne : ' + breton if breton else '') + '\nDétail incomplet.'
     return short if len(short.encode('utf-8')) <= budget else top
+
+
+def regional_reply(report: RepeaterGeography, area: str, hours: int) -> str:
+    labels = {'22': 'Côtes-d’Armor', '29': 'Finistère', '35': 'Ille-et-Vilaine',
+              '44': 'Loire-Atlantique', '56': 'Morbihan', 'BZH': 'Bretagne', 'FR': 'France'}
+    if area == 'FR':
+        count = report.departments.total() + report.france_without_department
+    elif area == 'BZH':
+        count = sum(report.departments[code] for code in BRITTANY)
+    else:
+        count = report.departments[area]
+    plural = 's' if count > 1 else ''
+    status = f'entendu{plural} par Baliz sur {hours} h' if hours else f'connu{plural} de Baliz'
+    return f'{labels[area]} • {count} répéteur{plural} {status}.'

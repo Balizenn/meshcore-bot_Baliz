@@ -107,11 +107,16 @@ async def answer_network(dispatcher, decision, message):
 
             def calculate():
                 with dispatcher.owner.bot.db_manager.connection() as conn:
+                    if 'area' in args:
+                        return repeater_geography(conn, hours=args['hours'])
                     return repeater_geography(conn)
 
             record(dispatcher.owner.bot, 'mesh.repeater_geography')
             parent.record_execution(message.sender_id or None)
             report = await asyncio.to_thread(calculate)
+            if 'area' in args:
+                from ..repeater_geography import regional_reply
+                return regional_reply(report, args['area'], args['hours'])
             return geography_reply(report, dispatcher.owner.get_max_message_length(message))
         if op == 'relay_connectivity':
             from .relay_connectivity import connectivity
